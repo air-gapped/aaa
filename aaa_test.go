@@ -408,6 +408,37 @@ func TestViewWithUnreachableRemote(t *testing.T) {
 	}
 }
 
+func TestViewUsesConfiguredSSH(t *testing.T) {
+	ta := newTestApp(t)
+	repo := sshRepo(t)
+	ta.app.cwd = repo
+	ta.capture("sync")
+	remote := t.TempDir()
+	git(t, repo, "clone", "-q", repo, remote)
+	git(t, remote, "commit", "-q", "--allow-empty", "-m", "remote change")
+
+	// Only the configured wrapper can reach the server. Keep all traffic local.
+	fakeCommand(t, "ssh", "exit 1")
+	t.Setenv("TEST_REMOTE", remote)
+	t.Setenv("GIT_TERMINAL_PROMPT", "1")
+	fakeCommand(t, "custom-ssh", `[ "$GIT_TERMINAL_PROMPT" = 1 ] || exit 1
+exec git upload-pack "$TEST_REMOTE"`)
+
+	git(t, repo, "config", "core.sshCommand", "ssh")
+	t.Setenv("GIT_SSH_COMMAND", "custom-ssh")
+	if e := ta.firstEntry(); e["push"] != 0.0 || e["pull"] != true {
+		t.Errorf("GIT_SSH_COMMAND should take precedence: push %v pull %v", e["push"], e["pull"])
+	}
+
+	if err := os.Unsetenv("GIT_SSH_COMMAND"); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "config", "core.sshCommand", "custom-ssh")
+	if e := ta.firstEntry(); e["push"] != 0.0 || e["pull"] != true {
+		t.Errorf("core.sshCommand: push %v pull %v", e["push"], e["pull"])
+	}
+}
+
 func TestProbeDoesNotWaitForInheritedStdout(t *testing.T) {
 	start := time.Now()
 	_, err := probeWithin(100*time.Millisecond, "", "sh", "-c", "sleep 2 & wait")

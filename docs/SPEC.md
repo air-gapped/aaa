@@ -126,7 +126,7 @@ Columns:
 
 PUSH and PULL are computed live with `git ls-remote <remote> refs/heads/<branch>`, which asks the server for the branch's commit ID and downloads nothing (measured 0.46 s over HTTPS, 1.4 s over SSH). Repos are checked in parallel. PULL has no count, because counting would need a fetch.
 
-Login prompts must fail quietly (`GIT_TERMINAL_PROMPT=0`, SSH `BatchMode=yes`). Each server check times out after 5 seconds. If a helper still holds an output pipe open, `aaa` waits at most another 100 ms for it. A timeout, an unreachable server or a branch without a remote leaves both cells blank. This is never an error.
+`aaa` leaves Git's SSH command and prompt settings unchanged. Git applies its usual precedence for `GIT_SSH_COMMAND` and `core.sshCommand` and inherits `GIT_TERMINAL_PROMPT`. Each server check times out after 5 seconds, including time spent waiting for authentication. If a helper still holds an output pipe open, `aaa` waits at most another 100 ms for it. A timeout, an unreachable server or a branch without a remote leaves both cells blank. This is never an error.
 
 Commits since capture (`git rev-list --count <sha>..HEAD`) is not shown in the list. It stays in `--show` and in the JSON as `commits_since`.
 

@@ -36,8 +36,6 @@ func probeWithin(timeout time.Duration, dir, name string, args ...string) (strin
 	cmd.Dir = dir
 	// A helper can hold a pipe open after the timeout kills its parent.
 	cmd.WaitDelay = 100 * time.Millisecond
-	// A login prompt must fail, not hang the list.
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes")
 	var out probeOutput
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
