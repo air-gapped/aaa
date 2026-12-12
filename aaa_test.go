@@ -376,6 +376,57 @@ func TestPushAndPullAgainstRemote(t *testing.T) {
 	}
 }
 
+// sshRepo sets up a tracking branch without contacting a server.
+func sshRepo(t *testing.T) string {
+	t.Helper()
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_SSH_VARIANT", "ssh")
+	repo := t.TempDir()
+	git(t, repo, "init", "-q", "-b", "main")
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "one")
+	git(t, repo, "remote", "add", "origin", "ssh://example.invalid/repo")
+	git(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+	git(t, repo, "branch", "-q", "--set-upstream-to=origin/main")
+	return repo
+}
+
+func TestViewWithUnreachableRemote(t *testing.T) {
+	ta := newTestApp(t)
+	ta.app.cwd = sshRepo(t)
+	ta.capture("offline")
+	// Like a stalled SSH connection, keep git's stderr open after git dies.
+	t.Setenv("GIT_SSH_COMMAND", "ssh")
+	fakeCommand(t, "ssh", "exec sleep 9")
+	start := time.Now()
+	view, errOut, code := ta.run()
+	if elapsed := time.Since(start); elapsed < 5*time.Second || elapsed > 7*time.Second {
+		t.Errorf("list took %v, want about 5s", elapsed)
+	}
+	if code != 0 || errOut != "" || !strings.Contains(view, "offline  main"+strings.Repeat(" ", 14)+ta.app.cwd+"\n") {
+		t.Errorf("want a successful list with blank PUSH/PULL, got code %d, stderr %q, view:\n%s", code, errOut, view)
+	}
+}
+
+func TestProbeDoesNotWaitForInheritedStdout(t *testing.T) {
+	start := time.Now()
+	_, err := probeWithin(100*time.Millisecond, "", "sh", "-c", "sleep 2 & wait")
+	if elapsed := time.Since(start); err == nil || elapsed > time.Second {
+		t.Errorf("probe returned after %v with %v, want a prompt timeout error", elapsed, err)
+	}
+}
+
+func TestProbeOutputLimit(t *testing.T) {
+	out, err := probe("", "head", "-c", "1048576", "/dev/zero")
+	if err != nil || len(out) != 1<<20 {
+		t.Fatalf("at limit: got %d bytes, err %v", len(out), err)
+	}
+	out, err = probe("", "head", "-c", "1048577", "/dev/zero")
+	if err == nil || out != "" {
+		t.Errorf("over limit: got %d bytes, err %v, want no output and an error", len(out), err)
+	}
+}
+
 func TestQuotesAreOptional(t *testing.T) {
 	ta := newTestApp(t)
 	a := ta.capture("update the readme")

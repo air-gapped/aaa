@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"os"
 	"os/exec"
 	"strconv"
@@ -16,15 +17,33 @@ func probe(dir, name string, args ...string) (string, error) {
 	return probeWithin(time.Second, dir, name, args...)
 }
 
+// Limit stdout while it is being copied. A partial reply could look valid.
+const maxProbeBytes = 1 << 20
+
+type probeOutput struct{ buf strings.Builder }
+
+func (o *probeOutput) Write(p []byte) (int, error) {
+	if o.buf.Len()+len(p) > maxProbeBytes {
+		return 0, errors.New("probe output exceeds 1 MiB")
+	}
+	return o.buf.Write(p)
+}
+
 func probeWithin(timeout time.Duration, dir, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	// A helper can hold a pipe open after the timeout kills its parent.
+	cmd.WaitDelay = 100 * time.Millisecond
 	// A login prompt must fail, not hang the list.
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes")
-	out, err := cmd.Output()
-	return strings.TrimSpace(string(out)), err
+	var out probeOutput
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out.buf.String()), nil
 }
 
 // output returns the command's trimmed stdout, or "" on any failure.

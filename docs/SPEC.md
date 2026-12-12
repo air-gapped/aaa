@@ -50,7 +50,7 @@ Hashes are matched case-insensitively.
 
 ## 4. Captured metadata
 
-At capture time `aaa` stores the following. Every probe is best-effort: a failed or missing probe leaves the field empty and never fails the capture. Each external command has a 1-second timeout **(default)**.
+At capture time `aaa` stores the following. Every probe is best-effort: a failed or missing probe leaves the field empty and never fails the capture. Each capture command has a 1-second timeout **(default)**. All external probes, including the live Git checks in §6, discard the entire result if stdout exceeds 1 MiB **(default)**.
 
 | Field | Source |
 |---|---|
@@ -124,7 +124,9 @@ Columns:
 | PULL | `yes` when the remote branch has a commit we do not have, red, right-aligned. Blank otherwise. |
 | PATH | the working directory at capture, home shortened to `~`, dimmed |
 
-PUSH and PULL are computed live with `git ls-remote <remote> refs/heads/<branch>`, which asks the server for the branch's commit ID and downloads nothing (measured 0.46 s over HTTPS, 1.4 s over SSH). Repos are checked in parallel. PULL has no count, because counting would need a fetch. Login prompts must fail quietly (`GIT_TERMINAL_PROMPT=0`, SSH `BatchMode=yes`). An unreachable server or a branch without a remote leaves both cells blank. This is never an error.
+PUSH and PULL are computed live with `git ls-remote <remote> refs/heads/<branch>`, which asks the server for the branch's commit ID and downloads nothing (measured 0.46 s over HTTPS, 1.4 s over SSH). Repos are checked in parallel. PULL has no count, because counting would need a fetch.
+
+Login prompts must fail quietly (`GIT_TERMINAL_PROMPT=0`, SSH `BatchMode=yes`). Each server check times out after 5 seconds. If a helper still holds an output pipe open, `aaa` waits at most another 100 ms for it. A timeout, an unreachable server or a branch without a remote leaves both cells blank. This is never an error.
 
 Commits since capture (`git rev-list --count <sha>..HEAD`) is not shown in the list. It stays in `--show` and in the JSON as `commits_since`.
 
